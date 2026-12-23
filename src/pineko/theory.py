@@ -184,8 +184,11 @@ class TheoryBuilder:
         grids = {grid.stem.rsplit(".", 1)[0]: grid for grid in grids}
         return grids
 
-    def prepare_path(self, path, item="file"):
-        """Prepare destination path for writing or linking.
+    def path_already_exists(self, path, item="file"):
+        """Check whether *path* already exists, removing it when ``self.overwrite`` is True.
+
+        When ``path`` is a symlink (broken or live) and ``self.overwrite`` is True,
+        ``path.unlink()`` removes only the symlink itself, never its target.
 
         Parameters
         ----------
@@ -197,21 +200,22 @@ class TheoryBuilder:
         Returns
         -------
         bool :
-            True if creation should proceed, False if existing path should be skipped
+            True if the path exists (or is a broken symlink) and should be skipped,
+            False if creation should proceed (missing path or removed due to overwrite).
         """
         if path.is_symlink() and not path.exists():
             if not self.overwrite:
                 rich.print(f"Skipping broken symlink {item} {path}")
-                return False
+                return True
             rich.print(f"[yellow]Warning:[/] Overwriting stale symlink {path}")
             path.unlink()
-            return True
+            return False
         if path.exists():
             if not self.overwrite:
                 rich.print(f"Skipping existing {item} {path}")
-                return False
+                return True
             path.unlink()
-        return True
+        return False
 
     def inherit_grid(self, name, grid, other):
         """Inherit a grid to a new theory.
@@ -226,7 +230,7 @@ class TheoryBuilder:
             new folder
         """
         new = other / f"{name}.{parser.EXT}"
-        if not self.prepare_path(new, "grid"):
+        if self.path_already_exists(new, "grid"):
             return
         # link
         new.symlink_to(grid)
@@ -269,7 +273,7 @@ class TheoryBuilder:
 
             eko_path = self.ekos_path() / f"{name}.tar"
             new = other / f"{name}.tar"
-            if not self.prepare_path(new, "eko"):
+            if self.path_already_exists(new, "eko"):
                 continue
             # link
             new.symlink_to(eko_path)
@@ -431,7 +435,7 @@ class TheoryBuilder:
             new_theory = legacy_class.new_theory
             new_op = eko.io.runcards.OperatorCard.from_dict(ocard)
             eko_filename = self.ekos_path() / f"{name}.tar"
-            if not self.prepare_path(eko_filename, "operator"):
+            if self.path_already_exists(eko_filename, "operator"):
                 continue
             # do it!
             logger.info("Start computation of %s", name)

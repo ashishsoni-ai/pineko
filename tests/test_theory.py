@@ -94,53 +94,53 @@ def builder(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# prepare_path tests
+# path_already_exists tests
 # ---------------------------------------------------------------------------
 
 
-def test_prepare_path_nonexistent(builder, tmp_path):
-    """Test prepare_path returns True when destination file does not exist."""
+def test_path_already_exists_nonexistent(builder, tmp_path):
+    """Test path_already_exists returns False when destination file does not exist."""
     path = tmp_path / "new_file.txt"
-    assert builder.prepare_path(path, "test") is True
+    assert builder.path_already_exists(path, "test") is False
 
 
-def test_prepare_path_existing_no_overwrite(builder, tmp_path):
-    """Test prepare_path returns False and preserves file when overwrite=False."""
+def test_path_already_exists_existing_no_overwrite(builder, tmp_path):
+    """Test path_already_exists returns True and preserves file when overwrite=False."""
     path = tmp_path / "existing.txt"
     path.write_text("existing data")
     builder.overwrite = False
 
-    assert builder.prepare_path(path, "test") is False
+    assert builder.path_already_exists(path, "test") is True
     assert path.exists()
     assert path.read_text() == "existing data"
 
 
-def test_prepare_path_existing_overwrite(builder, tmp_path):
-    """Test prepare_path unlinks existing file and returns True when overwrite=True."""
+def test_path_already_exists_existing_overwrite(builder, tmp_path):
+    """Test path_already_exists unlinks existing file and returns False when overwrite=True."""
     path = tmp_path / "existing.txt"
     path.write_text("existing data")
     builder.overwrite = True
 
-    assert builder.prepare_path(path, "test") is True
+    assert builder.path_already_exists(path, "test") is False
     assert not path.exists()
 
 
-def test_prepare_path_stale_symlink(builder):
-    """Test prepare_path detects stale symlink, unlinks it, and prevents FileExistsError."""
+def test_path_already_exists_stale_symlink(builder):
+    """Test path_already_exists handles stale symlink based on overwrite flag."""
     fake = FakeSymlinkPath("stale.txt", is_symlink=True, exists=False)
     builder.overwrite = False
 
-    # Calling symlink_to without prepare_path raises FileExistsError
+    # Calling symlink_to without clearing stale symlink raises FileExistsError
     with pytest.raises(FileExistsError):
         FakeSymlinkPath("stale.txt", is_symlink=True, exists=False).symlink_to("target")
 
     # With overwrite=False, broken symlinks are skipped (not unlinked)
-    assert builder.prepare_path(fake, "test") is False
+    assert builder.path_already_exists(fake, "test") is True
     assert fake.unlinked is False
 
-    # With overwrite=True, prepare_path clears the stale symlink
+    # With overwrite=True, path_already_exists clears the stale symlink
     builder.overwrite = True
-    assert builder.prepare_path(fake, "test") is True
+    assert builder.path_already_exists(fake, "test") is False
     assert fake.unlinked is True
     # Now symlink_to succeeds
     fake.symlink_to("target")
